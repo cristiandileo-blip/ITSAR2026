@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 // Proiettile esplosivo lanciato dal Bazooka:
@@ -33,39 +34,30 @@ public class BazookaProjectile : MonoBehaviour
     // Imposta direzione, velocità e danno subito dopo l'istanziazione da parte del Bazooka
     public void Initialize(Vector3 direction, float projectileSpeed, float damage)
     {
-        // Salvo la direzione normalizzata per mantenere costante la velocità di movimento
         moveDirection = direction.normalized;
         speed = projectileSpeed;
         baseDamage = damage;
 
-        // Programmo la distruzione di sicurezza dopo maxLifetime secondi
         Destroy(gameObject, maxLifetime);
     }
 
     private void Update()
     {
-        // Se il proiettile ha già impattato, non lo muovo più
         if (hasExploded) return;
 
-        // Avanzo in linea retta lungo la direzione calcolata allo sparo
         transform.position += moveDirection * speed * Time.deltaTime;
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        // Ignoro ulteriori collisioni se l'esplosione è già avvenuta
         if (hasExploded) return;
 
-        // Verifico se l'oggetto colpito appartiene al layer Enemy tramite maschera bit a bit
+        // Verifico se l'oggetto colpito appartiene al layer Enemy
         bool isEnemy = (enemyMask.value & (1 << other.gameObject.layer)) != 0;
-
-        // Nella matrice fisica di Crystal Survivors, il layer Projectile tocca solo Enemy e Obstacle.
-        // Se non è un Enemy (es. è un Obstacle), non infliggo danno diretto ma faccio comunque esplodere il razzo.
         Health directTarget = null;
 
         if (isEnemy)
         {
-            // Recupero il componente Health del nemico impattato direttamente
             if (other.TryGetComponent(out directTarget))
             {
                 // Infliggo il danno pieno (100%) al bersaglio colpito direttamente
@@ -73,41 +65,60 @@ public class BazookaProjectile : MonoBehaviour
             }
         }
 
-        // Segno il proiettile come esploso per bloccare altri trigger nello stesso frame
         hasExploded = true;
 
         // Eseguo l'esplosione ad area nel punto esatto dell'impatto, escludendo directTarget
         ExplodeArea(transform.position, directTarget);
 
-        // Distruggo il proiettile dopo aver applicato tutti i danni
+        // Creo un effetto visivo temporaneo per mostrare il raggio dell'esplosione di 2 metri
+        SpawnExplosionVisual(transform.position);
+
+        // Distruggo il proiettile
         Destroy(gameObject);
     }
 
     // Rileva tutti i nemici entro explosionRadius e infligge metà danno, saltando il bersaglio diretto
     private void ExplodeArea(Vector3 impactPoint, Health excludedTarget)
     {
-        // Cerco tutti i collider sul layer Enemy entro il raggio (senza allocare memoria)
         int count = Physics.OverlapSphereNonAlloc(
             impactPoint, explosionRadius, hitBuffer, enemyMask, QueryTriggerInteraction.Collide);
 
-        // Calcolo il danno ad area (50% del danno pieno)
         float areaDamage = baseDamage * areaDamageMultiplier;
 
-        // Scorro solo i collider effettivamente rilevati nel buffer
         for (int i = 0; i < count; i++)
         {
-            // Se il collider non ha il componente Health, passo al successivo
             if (!hitBuffer[i].TryGetComponent(out Health otherHealth)) continue;
-
-            // Escludo il nemico già colpito direttamente per non raddoppiargli il danno
             if (otherHealth == excludedTarget) continue;
 
-            // Infliggo metà danno al nemico coinvolto nell'esplosione
             otherHealth.TakeDamage(areaDamage);
         }
     }
 
-    // Disegna nell'editor di Unity una sfera arancione per visualizzare il raggio d'esplosione di 2m
+    // Crea una sfera visiva temporanea grande quanto il raggio d'esplosione (explosionRadius)
+    private void SpawnExplosionVisual(Vector3 impactPoint)
+    {
+        GameObject explosionSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        explosionSphere.name = "BazookaExplosionVisual";
+        explosionSphere.transform.position = impactPoint;
+
+        // Il diametro della sfera deve essere il doppio del raggio (es. raggio 2m -> diametro 4m)
+        float diameter = explosionRadius * 2f;
+        explosionSphere.transform.localScale = Vector3.one * diameter;
+
+        // Rimuovo subito il collider della sfera visiva per non interferire con la fisica
+        Destroy(explosionSphere.GetComponent<Collider>());
+
+        // Coloro la sfera di arancione acceso
+        Renderer rend = explosionSphere.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            rend.material.color = new Color(1f, 0.35f, 0f, 0.6f);
+        }
+
+        // Distruggo l'effetto visivo dopo 0.25 secondi
+        Destroy(explosionSphere, 0.25f);
+    }
+
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(1f, 0.4f, 0f, 0.35f);
