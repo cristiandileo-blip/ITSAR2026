@@ -95,6 +95,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f05a1ce2a19d3e42b4cf5338a8c8712, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BazookaProjectile
+  explosionMaterial: {fileID: 2100000, guid: 931724ce56c72544994892f6170c14cf, type: 2}
   explosionRadius: 2
   areaDamageMultiplier: 0.5
   enemyMask:
